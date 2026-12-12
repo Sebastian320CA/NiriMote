@@ -2,9 +2,12 @@
 
 const TOKEN_KEY = "nm.token";
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
-export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+// Inside the Android app the token lives in the app's private storage (it survives
+// changes of the local relay port). In a normal browser it lives in localStorage.
+const bridge = window.NiriMoteApp && window.NiriMoteApp.getToken ? window.NiriMoteApp : null;
+export const getToken = () => (bridge ? bridge.getToken() : localStorage.getItem(TOKEN_KEY)) || null;
+export const setToken = (token) => (bridge ? bridge.setToken(token) : localStorage.setItem(TOKEN_KEY, token));
+export const clearToken = () => (bridge ? bridge.clearToken() : localStorage.removeItem(TOKEN_KEY));
 
 export async function pair(code, name) {
   const res = await fetch("/api/pair", {
@@ -12,7 +15,13 @@ export async function pair(code, name) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code, name }),
   });
-  if (!res.ok) throw new Error(res.status === 401 ? "Wrong or expired code" : "Pairing failed");
+  if (res.status === 401) throw new Error("Wrong code. Check the 6 digits on your PC.");
+  if (res.status === 403) throw new Error("Pairing is closed. Run  nirimote code  on your PC first.");
+  if (res.status === 429) {
+    const wait = Number(res.headers.get("Retry-After") || 0);
+    throw new Error(`Too many wrong codes. Wait ${wait >= 60 ? Math.ceil(wait / 60) + " min" : wait + " s"} and run  nirimote code  again.`);
+  }
+  if (!res.ok) throw new Error("Pairing failed");
   return res.json();
 }
 
@@ -112,6 +121,8 @@ export class Link {
         this.emit("hello", msg);
         break;
       case "state": this.emit("state", msg); break;
+      case "notify": this.emit("notify", msg); break;
+      case "shortcuts": this.emit("shortcuts", msg); break;
       case "ack": {
         const p = this.pending.get(msg.id);
         if (p) { clearTimeout(p.timer); this.pending.delete(msg.id); msg.ok ? p.resolve(msg) : p.reject(new Error(msg.error || "failed")); }

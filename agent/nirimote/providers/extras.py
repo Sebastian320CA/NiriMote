@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+
 from ..config import Config
 from ._exec import have, run, run_shell
 
@@ -30,6 +35,32 @@ class ShortcutProvider:
                 await run_shell(str(shortcut["command"]))
                 return True
         return False
+
+    def save(self, shortcut_id: str, label: str, icon: str, command: str) -> str:
+        """Create or replace a shortcut. Returns an error text or ''."""
+        if not re.fullmatch(r"[a-z0-9_-]{1,32}", shortcut_id):
+            return "invalid id"
+        label = label.strip()[:24]
+        command = command.strip()[:500]
+        if not label or not command:
+            return "label and command are required"
+        entry = {"id": shortcut_id, "label": label, "icon": icon if re.fullmatch(r"[a-z-]{1,16}", icon) else "bolt", "command": command}
+        items = [s for s in self.config.get("shortcuts", []) if s.get("id") != shortcut_id]
+        if len(items) >= 24:
+            return "too many shortcuts"
+        items.append(entry)
+        self.config.data["shortcuts"] = items
+        self.config.save()
+        return ""
+
+    def delete(self, shortcut_id: str) -> bool:
+        before = self.config.get("shortcuts", [])
+        after = [s for s in before if s.get("id") != shortcut_id]
+        if len(after) == len(before):
+            return False
+        self.config.data["shortcuts"] = after
+        self.config.save()
+        return True
 
 
 class PowerProvider:
@@ -90,3 +121,30 @@ class ClipboardProvider:
         data = text.encode("utf-8")[:MAX_CLIPBOARD_BYTES]
         code, _ = await run("wl-copy", timeout=2.0, stdin=data, capture=False)
         return code == 0
+
+
+async def open_link(url: str) -> str:
+    """Open an http(s) link in the PC's default browser. Returns an error text or ''."""
+    url = url.strip()
+    parsed = urlparse(url)
+    if len(url) > 2000 or parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return "only http and https links are allowed"
+    code, _ = await run("xdg-open", url, timeout=3.0, capture=False)
+    return "" if code in (0, 124) else "could not open the link"
+
+
+def safe_filename(name: str) -> str:
+    """Reduce an uploaded file name to a harmless single path component."""
+    name = os.path.basename(name.replace("\\", "/"))
+    name = re.sub(r"[\x00-\x1f<>:\"|?*]", "_", name).strip(" .")
+    return (name or "file")[:120]
+
+
+def unique_path(directory: Path, name: str) -> Path:
+    target = directory / name
+    stem, suffix = target.stem, target.suffix
+    n = 1
+    while target.exists():
+        target = directory / f"{stem}-{n}{suffix}"
+        n += 1
+    return target

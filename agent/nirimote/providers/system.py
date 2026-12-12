@@ -6,6 +6,7 @@ import asyncio
 import glob
 import os
 import platform
+import signal
 import socket
 import time
 from pathlib import Path
@@ -197,3 +198,22 @@ class SystemProvider:
             "battery": battery,
             "processes": self._procs,
         }
+
+
+def end_process(pid: int) -> str:
+    """Politely ask one of *your own* processes to quit (SIGTERM). Returns an error text or ''."""
+    if pid <= 1 or pid == os.getpid():
+        return "not allowed"
+    try:
+        proc = psutil.Process(pid)
+        if proc.uids().real != os.getuid():
+            return "not your process"
+        # Never end the agent's own parents (shell, service manager, compositor session leader).
+        if pid in {p.pid for p in psutil.Process(os.getpid()).parents()}:
+            return "not allowed"
+        os.kill(pid, signal.SIGTERM)
+    except psutil.NoSuchProcess:
+        return "process already gone"
+    except (psutil.AccessDenied, PermissionError):
+        return "access denied"
+    return ""

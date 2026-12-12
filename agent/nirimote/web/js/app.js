@@ -1,9 +1,10 @@
 import { hydrateIcons } from "./icons.js";
 import { Link, getToken, setToken, clearToken, pair, api } from "./net.js";
 import { createRenderer } from "./render.js";
+import { createFeatures } from "./features.js";
 import { $, $$, el, installRipples, toast, buzz, setText } from "./util.js";
 
-const PAGES = ["home", "system", "windows", "control", "settings"];
+const PAGES = ["home", "system", "windows", "control", "pad", "settings"];
 const ACCENTS = {
   Violet: ["#7c5cff", "#22d3ee", "#ff5fa2"],
   Ocean: ["#3b82f6", "#06b6d4", "#a78bfa"],
@@ -24,6 +25,7 @@ hydrateIcons();
 
 const link = new Link();
 const view = createRenderer(link);
+const features = createFeatures(link, (name, args, opts) => view.act(name, args, opts), nativeApp);
 
 // ---------------------------------------------------------------- accent
 const hexToRgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -94,6 +96,7 @@ function go(name, dir) {
     if (active) p.scrollTop = 0;
   });
   page = name;
+  document.dispatchEvent(new CustomEvent("nm:page", { detail: name }));
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   $("#tabInd").style.setProperty("--idx", String(to));
   if (name === "settings") loadDevices();
@@ -106,7 +109,7 @@ function wireNav() {
   const pages = $("#pages");
   pages.addEventListener("touchstart", (e) => {
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = performance.now();
-    ignore = !!e.target.closest("input, textarea, .ws-strip, .tile.hold");
+    ignore = !!e.target.closest("input, textarea, .ws-strip, .tile.hold, .touchpad, .mods, .keys");
   }, { passive: true });
   pages.addEventListener("touchend", (e) => {
     if (ignore) return;
@@ -135,13 +138,18 @@ function tickClock() {
 }
 
 // -------------------------------------------------------------- settings
+function seenText(ts) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - (ts || 0)));
+  return s < 90 ? "active now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
+}
+
 async function loadDevices() {
   try {
     const res = await api("/api/devices");
     const devices = await res.json();
     const mine = view.hello && view.hello.device_id;
     $("#devices").replaceChildren(...devices.map((d) => el("li", {},
-      el("span", { text: d.name }), d.id === mine ? el("small", { text: "This device" }) :
+      el("span", { text: d.name }), el("small", { text: seenText(d.last_seen) }), d.id === mine ? el("small", { text: "This device" }) :
         el("button", { class: "btn danger", "data-ripple": "", text: "Revoke", onclick: async () => {
           await api(`/api/devices/${d.id}`, { method: "DELETE" }); toast(`${d.name} revoked`); loadDevices();
         } }))));
@@ -243,6 +251,7 @@ async function submitPair() {
 // ---------------------------------------------------------------- boot
 function hideSplash() {
   const splash = $("#splash");
+  if (!splash) return;
   splash.classList.add("gone");
   document.body.classList.remove("boot");
   setTimeout(() => splash.remove(), 800);
@@ -258,8 +267,9 @@ link.on("status", (status) => {
   pill.dataset.state = status === "online" ? "online" : status === "connecting" ? "connecting" : "offline";
   setText($("b", pill), status === "online" ? "Connected" : status === "connecting" ? "Connecting" : "Offline");
 });
-link.on("hello", (msg) => { view.onHello(msg); hideSplash(); });
-link.on("state", (msg) => view.onState(msg));
+link.on("hello", (msg) => { view.onHello(msg); features.onHello(msg); hideSplash(); });
+link.on("state", (msg) => { view.onState(msg); features.onState(msg); });
+link.on("notify", (msg) => features.onNotify(msg));
 link.on("unauthorized", () => { clearToken(); showPair(); toast("This device was unpaired", true); });
 
 function loop(now) { view.frame(now); requestAnimationFrame(loop); }

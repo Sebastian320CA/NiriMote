@@ -26,9 +26,10 @@ def lan_addresses() -> list[str]:
 class Advertiser:
     """Advertises the agent as ``_nirimote._tcp`` so the phone can find it."""
 
-    def __init__(self, name: str, port: int) -> None:
+    def __init__(self, name: str, port: int, tls: bool = False) -> None:
         self.name = name
         self.port = port
+        self.tls = tls
         self._zc = None
         self._info = None
 
@@ -48,7 +49,7 @@ class Advertiser:
                 f"{self.name}.{SERVICE_TYPE}",
                 addresses=addresses,
                 port=self.port,
-                properties={"v": "1"},
+                properties={"v": "2", "tls": "1" if self.tls else "0"},
             )
             await self._zc.async_register_service(self._info)
             return True

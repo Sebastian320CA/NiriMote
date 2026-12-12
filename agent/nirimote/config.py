@@ -41,9 +41,27 @@ DEFAULT_SHORTCUTS: list[dict[str, str]] = [
     },
 ]
 
+# Features a paired phone may use. Set one to false to disable it on this PC.
+# "edit_shortcuts" is off by default because it lets a phone define commands.
+DEFAULT_PERMISSIONS: dict[str, bool] = {
+    "input": True,
+    "clipboard_read": True,
+    "clipboard_write": True,
+    "notifications": True,
+    "screen_preview": True,
+    "upload": True,
+    "open_links": True,
+    "kill_process": True,
+    "edit_shortcuts": False,
+}
+
 DEFAULTS: dict[str, Any] = {
     "port": DEFAULT_PORT,
+    "tls": True,
     "device_name": "",
+    "permissions": DEFAULT_PERMISSIONS,
+    "upload_dir": "~/Downloads/NiriMote",
+    "max_upload_mb": 200,
     "devices": [],
     "shortcuts": DEFAULT_SHORTCUTS,
     "power": {
@@ -86,8 +104,8 @@ class Config:
             return
         if isinstance(loaded, dict):
             for key, value in loaded.items():
-                if key == "power" and isinstance(value, dict):
-                    self.data["power"].update(value)
+                if key in ("power", "permissions") and isinstance(value, dict):
+                    self.data[key].update(value)
                 else:
                     self.data[key] = value
 
@@ -111,3 +129,6 @@ class Config:
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.data.get(key, default)
+
+    def allowed(self, permission: str) -> bool:
+        return bool(self.data.get("permissions", {}).get(permission, False))

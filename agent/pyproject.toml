@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nirimote"
-version = "0.1.0"
+version = "0.2.0"
 description = "NiriMote agent: turn an Android phone into an animated control panel for your niri desktop."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,6 +15,7 @@ dependencies = [
   "psutil>=5.9",
   "zeroconf>=0.130",
   "qrcode>=7.4",
+  "cryptography>=42",
 ]
 
 [project.scripts]

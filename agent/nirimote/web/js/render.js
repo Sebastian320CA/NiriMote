@@ -77,9 +77,10 @@ export function createRenderer(link) {
     charts.mem.load([h.map((x) => x.mem)]);
     charts.net.load([h.map((x) => x.down), h.map((x) => x.up)]);
     charts.homeNet.load([h.map((x) => x.down), h.map((x) => x.up)]);
-    buildShortcuts(msg.shortcuts || []);
     buildPower(msg.power || { enabled: false, actions: [] });
-    $("#clipCard").hidden = !msg.clipboard;
+    $("#clipCard").hidden = !msg.clipboard || !(msg.permissions.clipboard_read || msg.permissions.clipboard_write);
+    $("#clipGet").hidden = !msg.permissions.clipboard_read;
+    $("#clipSend").hidden = !msg.permissions.clipboard_write;
     setText($("#aboutText"), `NiriMote agent ${msg.version} on ${msg.host}${msg.demo ? " (demo mode, simulated data)" : ""}. Paired as "${msg.device}".`);
     buildNiriTiles();
   }
@@ -163,11 +164,6 @@ export function createRenderer(link) {
       bar.classList.toggle("warn", d.percent > 88);
     });
 
-    const procs = $("#procs");
-    procs.replaceChildren(...sys.processes.map((p) => el("li", {},
-      el("span", { class: "nm", text: p.name }),
-      el("span", { class: "cpu", text: `${p.cpu.toFixed(1)}%` }),
-      el("span", { class: "mem", text: `${p.mem.toFixed(1)}% RAM` }))));
     setText($("#hostLine"), `${sys.host.name} · up ${fmtUptime(sys.host.uptime)}${sys.battery ? ` · battery ${sys.battery.percent}%` : ""}`);
   }
 
@@ -298,14 +294,14 @@ export function createRenderer(link) {
       const wins = byWs.get(ws.id) || [];
       if (!wins.length) continue;
       nodes.push(el("div", { class: "win-group", text: `Workspace ${ws.name || ws.idx}${outputs.size > 1 ? ` · ${ws.output}` : ""}` }));
-      for (const w of wins) nodes.push(windowCard(w, idx++));
+      for (const w of wins) nodes.push(windowCard(w, idx++, n.workspaces));
     }
     if (!nodes.length) nodes.push(el("p", { class: "muted small", text: "No windows open." }));
     list.replaceChildren(...nodes);
     hydrateIcons(list);
   }
 
-  function windowCard(w, i) {
+  function windowCard(w, i, workspaces) {
     const name = w.app_id || w.title || "?";
     const close = el("button", { class: "x", "aria-label": "Close window", html: icon("x"),
       onclick: (e) => {
@@ -315,10 +311,17 @@ export function createRenderer(link) {
         close.classList.add("armed"); close.textContent = "Close?";
         setTimeout(() => { if (armedClose === w.id) { armedClose = null; close.classList.remove("armed"); close.innerHTML = icon("x"); } }, 2500);
       } });
-    return el("div", { class: `win${w.focused ? " focused" : ""}`, style: `--i:${i}`, onclick: () => { buzz(); act("niri.focus_window", { id: w.id }); } },
+    const card = el("div", { class: `win${w.focused ? " focused" : ""}`, style: `--i:${i}`, onclick: () => { buzz(); act("niri.focus_window", { id: w.id }); } });
+    const move = el("button", { class: "mv", "aria-label": "Move to workspace", html: icon("arrow-right"),
+      onclick: (e) => { e.stopPropagation(); card.classList.toggle("moving"); } });
+    const chooser = el("div", { class: "chooser" }, el("span", { text: "Move to workspace" }),
+      ...workspaces.map((ws) => el("button", { text: ws.name ? ws.name.slice(0, 6) : String(ws.idx),
+        onclick: (e) => { e.stopPropagation(); buzz(); card.classList.remove("moving"); act("niri.move_window", { id: w.id, idx: ws.idx }); } })));
+    card.append(
       el("div", { class: "avatar", style: `background:${gradientFor(name)}`, text: name.replace(/^org\.|^com\./, "").charAt(0) }),
       el("div", { class: "info" }, el("div", { class: "t", text: w.title || "(untitled)" }), el("div", { class: "a", text: w.app_id + (w.floating ? " · floating" : "") })),
-      close);
+      move, close, chooser);
+    return card;
   }
 
   function buildNiriTiles() {
@@ -340,20 +343,6 @@ export function createRenderer(link) {
   }
 
   function flash(node) { node.classList.remove("flash"); void node.offsetWidth; node.classList.add("flash"); }
-
-  function buildShortcuts(list) {
-    const box = $("#shortcuts");
-    if (!list.length) { box.replaceChildren(el("p", { class: "muted small", text: "No shortcuts configured." })); return; }
-    box.replaceChildren(...list.map((s) => el("button", {
-      class: "tile", "data-ripple": "",
-      onclick: async (e) => {
-        const tile = e.currentTarget; buzz(); flash(tile);
-        const res = await act("shortcut.run", { id: s.id });
-        if (res) toast(`${s.label} launched`);
-      },
-    }, el("span", { "data-icon": s.icon }), el("span", { text: s.label }))));
-    hydrateIcons(box);
-  }
 
   function buildPower(power) {
     $("#powerCard").hidden = !power.enabled || !power.actions.length;
@@ -468,5 +457,5 @@ export function createRenderer(link) {
   wireControls();
   hydrateIcons(document);
 
-  return { onHello, onState, frame, refreshColors, setQuality, get last() { return last; }, get hello() { return hello; } };
+  return { act, onHello, onState, frame, refreshColors, setQuality, get last() { return last; }, get hello() { return hello; } };
 }

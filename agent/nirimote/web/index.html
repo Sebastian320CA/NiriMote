@@ -100,8 +100,15 @@
 
       <article class="card net-mini" style="--i:6">
         <div class="card-head"><span class="chip" data-icon="wifi"></span><h3>Network</h3>
-          <div class="net-nums"><span class="down">▼ <b id="homeDown">0 B/s</b></span><span class="up">▲ <b id="homeUp">0 B/s</b></span></div></div>
+          <div class="net-nums"><span class="down"><b id="homeDown">0 B/s</b></span><span class="up"><b id="homeUp">0 B/s</b></span></div></div>
         <canvas id="homeNet" class="chart short"></canvas>
+      </article>
+
+      <article class="card" style="--i:7" id="notesCard" hidden>
+        <div class="card-head"><span class="chip pink" data-icon="bell"></span><h3>Notifications</h3>
+          <button class="btn mini" id="notesClear" data-ripple>Clear</button></div>
+        <ul class="notes" id="notesList"></ul>
+        <p class="muted small" id="notesEmpty">No notifications yet. New ones from your PC appear here.</p>
       </article>
     </section>
 
@@ -125,7 +132,7 @@
 
       <article class="card" style="--i:3">
         <div class="card-head"><span class="chip cyan" data-icon="wifi"></span><h3>Network</h3>
-          <div class="net-nums"><span class="down">▼ <b id="sysDown">0 B/s</b></span><span class="up">▲ <b id="sysUp">0 B/s</b></span></div></div>
+          <div class="net-nums"><span class="down"><b id="sysDown">0 B/s</b></span><span class="up"><b id="sysUp">0 B/s</b></span></div></div>
         <canvas id="chartNet" class="chart"></canvas>
       </article>
 
@@ -144,6 +151,7 @@
       <article class="card" style="--i:6">
         <div class="card-head"><span class="chip" data-icon="list"></span><h3>Top processes</h3></div>
         <ul class="procs" id="procs"></ul>
+        <p class="muted small" id="procsHint">Tap a process to end it.</p>
         <p class="muted small host-line" id="hostLine"></p>
       </article>
     </section>
@@ -157,6 +165,12 @@
         <p>Run the agent inside your niri session so it can see <code>NIRI_SOCKET</code>.</p>
       </div>
       <div id="niriWrap">
+        <article class="card screen-card" id="screenCard" hidden>
+          <div class="card-head"><span class="chip cyan" data-icon="monitor"></span><h3>Screen preview</h3>
+            <button class="btn mini" id="screenRefresh" data-ripple>Refresh</button>
+            <label class="switch-row inline"><span>Live</span><input type="checkbox" id="screenLive"><i class="switch"></i></label></div>
+          <div class="screen-box" id="screenBox"><img id="screenImg" alt="Screen preview" hidden><p class="muted small" id="screenHint">Tap Refresh to take a low-resolution look at your screen.</p></div>
+        </article>
         <div class="ws-strip" id="wsStrip"></div>
         <div class="quick-actions" id="niriActions"></div>
         <div id="winList" class="win-list"></div>
@@ -179,6 +193,10 @@
           <input type="range" min="0" max="100" value="0" data-volume="in" aria-label="Microphone volume">
           <b class="vol-num">0</b>
         </div>
+        <div id="appVolumes" class="app-volumes" hidden>
+          <h4>Apps</h4>
+          <div id="appList"></div>
+        </div>
       </article>
 
       <article class="card" style="--i:2" id="brightCard" hidden>
@@ -191,7 +209,8 @@
       </article>
 
       <article class="card" style="--i:3">
-        <div class="card-head"><span class="chip pink" data-icon="bolt"></span><h3>Shortcuts</h3></div>
+        <div class="card-head"><span class="chip pink" data-icon="bolt"></span><h3>Shortcuts</h3>
+          <button class="btn mini" id="shortcutsEdit" data-ripple hidden>Edit</button></div>
         <div class="tiles" id="shortcuts"></div>
         <p class="muted small" id="shortcutsHint">Edit shortcuts in <code>~/.config/nirimote/config.json</code></p>
       </article>
@@ -205,11 +224,61 @@
         </div>
       </article>
 
-      <article class="card" style="--i:5" id="powerCard">
+      <article class="card" style="--i:5" id="sendCard">
+        <div class="card-head"><span class="chip green" data-icon="send"></span><h3>Send to PC</h3></div>
+        <div class="row-btns tight">
+          <button class="btn primary" id="pickFile" data-ripple><span data-icon="upload"></span>Send a file</button>
+          <input type="file" id="fileInput" multiple hidden>
+        </div>
+        <div class="upload-list" id="uploadList"></div>
+        <div class="link-row">
+          <input type="url" id="linkInput" placeholder="https://… open on the PC" autocapitalize="off" spellcheck="false" inputmode="url">
+          <button class="btn" id="linkOpen" data-ripple><span data-icon="globe"></span>Open</button>
+        </div>
+        <p class="muted small">Files go to the upload folder on your PC. Only http and https links open.</p>
+      </article>
+
+      <article class="card" style="--i:6" id="powerCard">
         <div class="card-head"><span class="chip red" data-icon="power"></span><h3>Power</h3></div>
         <div class="tiles power" id="powerTiles"></div>
         <p class="muted small">Hold a button to confirm.</p>
       </article>
+    </section>
+
+    <!-- PAD -->
+    <section class="page" data-page="pad">
+      <h2 class="page-title">Pad <small>touchpad and keyboard</small></h2>
+      <div class="empty" id="padEmpty" hidden>
+        <div class="empty-art" data-icon="pointer"></div>
+        <h3>Input is not available</h3>
+        <p id="padEmptyText">Install <code>ydotool</code> and start its daemon on your PC.</p>
+      </div>
+      <div id="padWrap" class="pad-wrap">
+        <article class="card pad-card" style="--i:1">
+          <div class="touchpad" id="touchpad" aria-label="Touchpad">
+            <span class="tp-hint">Drag to move · tap to click · two fingers to scroll or right-click</span>
+            <i class="tp-dot" id="tpDot"></i>
+          </div>
+          <div class="pad-buttons">
+            <button class="btn" id="btnLeft" data-ripple>Left</button>
+            <button class="btn" id="btnMiddle" data-ripple>Middle</button>
+            <button class="btn" id="btnRight" data-ripple>Right</button>
+          </div>
+        </article>
+        <article class="card" style="--i:2">
+          <div class="card-head"><span class="chip" data-icon="terminal"></span><h3>Keyboard</h3></div>
+          <div class="type-row">
+            <input type="text" id="typeInput" placeholder="Type here, then Send" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <button class="btn primary" id="typeSend" data-ripple>Send</button>
+          </div>
+          <div class="mods" id="mods">
+            <button class="mod" data-mod="ctrl">Ctrl</button><button class="mod" data-mod="alt">Alt</button>
+            <button class="mod" data-mod="shift">Shift</button><button class="mod" data-mod="super">Super</button>
+          </div>
+          <div class="keys" id="keys"></div>
+          <p class="muted small" id="padNote"></p>
+        </article>
+      </div>
     </section>
 
     <!-- SETTINGS -->
@@ -232,12 +301,34 @@
         <label class="switch-row"><span>Keep screen on</span><input type="checkbox" id="wakeLock"><i class="switch"></i></label>
       </article>
 
-      <article class="card" style="--i:3">
+      <article class="card" style="--i:3" id="secCard">
+        <div class="card-head"><span class="chip green" data-icon="shield"></span><h3>Security</h3></div>
+        <p class="sec-line" id="secLine">Checking connection…</p>
+        <ul class="perms" id="permList"></ul>
+        <p class="muted small">Change these in <code>~/.config/nirimote/config.json</code> on your PC.</p>
+      </article>
+
+      <article class="card" style="--i:4">
+        <div class="card-head"><span class="chip red" data-icon="bell"></span><h3>Alerts</h3></div>
+        <label class="field"><span>CPU above <b id="alertCpuVal">off</b></span>
+          <input type="range" min="0" max="100" step="5" value="0" id="alertCpu"></label>
+        <label class="field"><span>Memory above <b id="alertMemVal">off</b></span>
+          <input type="range" min="0" max="100" step="5" value="0" id="alertMem"></label>
+        <label class="field"><span>Temperature above <b id="alertTempVal">off</b></span>
+          <input type="range" min="0" max="100" step="5" value="0" id="alertTemp"></label>
+        <div class="card-head sub"><h3>Dim screen after</h3></div>
+        <div class="seg four" id="dimSeg" role="group" aria-label="Dim screen">
+          <button data-dim="0" data-ripple>Never</button><button data-dim="1" data-ripple>1 min</button>
+          <button data-dim="5" data-ripple>5 min</button><button data-dim="15" data-ripple>15 min</button>
+        </div>
+      </article>
+
+      <article class="card" style="--i:5">
         <div class="card-head"><span class="chip amber" data-icon="phone"></span><h3>Paired devices</h3></div>
         <ul class="devices" id="devices"></ul>
       </article>
 
-      <article class="card" style="--i:4">
+      <article class="card" style="--i:6">
         <div class="card-head"><span class="chip" data-icon="info"></span><h3>About</h3></div>
         <p class="muted small" id="aboutText">NiriMote</p>
         <div class="row-btns">
@@ -254,6 +345,7 @@
     <button data-tab="system" aria-label="System" data-ripple><span data-icon="activity"></span><em>System</em></button>
     <button data-tab="windows" aria-label="Windows" data-ripple><span data-icon="windows"></span><em>Windows</em></button>
     <button data-tab="control" aria-label="Control" data-ripple><span data-icon="sliders"></span><em>Control</em></button>
+    <button data-tab="pad" aria-label="Touchpad and keyboard" data-ripple><span data-icon="pointer"></span><em>Pad</em></button>
     <button data-tab="settings" aria-label="Settings" data-ripple><span data-icon="settings"></span><em>Settings</em></button>
   </nav>
 </div>
@@ -263,7 +355,7 @@
   <div class="pair-card">
     <svg viewBox="0 0 96 96" class="logo small"><rect class="l-phone" x="26" y="8" width="44" height="80" rx="11"/><path class="l-col l-c1" d="M38 26v44"/><path class="l-col l-c2" d="M48 20v56"/><path class="l-col l-c3" d="M58 32v32"/></svg>
     <h2>Pair with your PC</h2>
-    <p class="muted">Run <code>nirimote code</code> on your PC and enter the 6-digit code.</p>
+    <p class="muted">Run <code>nirimote code</code> on your PC, then enter the 6-digit code.</p>
     <div class="code-boxes" id="codeBoxes">
       <input inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1">
       <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 2">
@@ -274,6 +366,19 @@
     </div>
     <p class="pair-error" id="pairError" role="alert"></p>
     <button class="btn primary wide" id="pairBtn" data-ripple>Pair</button>
+  </div>
+</div>
+
+<div id="dim" hidden><span>Tap to wake</span></div>
+
+<div id="sheet" class="overlay" hidden>
+  <div class="pair-card sheet-card">
+    <h2>New shortcut</h2>
+    <label class="field"><span>Label</span><input type="text" id="scLabel" maxlength="24" placeholder="Terminal"></label>
+    <label class="field"><span>Command (runs on your PC)</span><input type="text" id="scCommand" maxlength="500" placeholder="foot" autocapitalize="off" spellcheck="false"></label>
+    <label class="field"><span>Icon</span><select id="scIcon"></select></label>
+    <p class="pair-error" id="scError" role="alert"></p>
+    <div class="row-btns"><button class="btn" id="scCancel" data-ripple>Cancel</button><button class="btn primary" id="scSave" data-ripple>Save</button></div>
   </div>
 </div>
 
