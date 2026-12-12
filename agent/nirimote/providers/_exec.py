@@ -56,3 +56,27 @@ async def run_shell(command: str, timeout: float = 5.0) -> int:
     except asyncio.TimeoutError:
         # Long-running launchers (GUI apps) keep running; we just stop waiting.
         return 0
+
+
+async def run_bytes(*argv: str, timeout: float = 5.0, max_bytes: int = 8 * 1024 * 1024) -> tuple[int, bytes]:
+    """Like :func:`run` but returns raw stdout bytes (for images)."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except (FileNotFoundError, PermissionError):
+        return 127, b""
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+        return 124, b""
+    if len(out) > max_bytes:
+        return 1, b""
+    return proc.returncode or 0, out

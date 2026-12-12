@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The agent speaks plain HTTP on your local network (a home PC has no public
-  certificate). Cleartext is allowed because LAN addresses change per network;
-  the app only ever loads the single PC address you chose, and every request is
-  authenticated with a pairing token.
+  Cleartext HTTP is only allowed on the phone's own loopback address. The app talks to
+  your PC through a local relay (see Relay.kt) that adds TLS and certificate pinning, so
+  the WebView itself never speaks plain HTTP over the network.
 -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
 </network-security-config>

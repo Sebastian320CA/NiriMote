@@ -50,6 +50,17 @@ const P = {
   monitor: "M3 5h18v11H3zM8 20h8M12 16v4",
   "monitor-off": "M3 5h18v11H3zM8 20h8M12 16v4M3 3l18 18",
   down: "M6 9l6 6 6-6",
+  pointer: "M5 3l6.5 17 2.3-7.2L21 10.5z",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  shield: "M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM9 12l2 2 4-4",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+  plus: "M12 5v14M5 12h14",
+  "arrow-right": "M5 12h14M13 6l6 6-6 6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  "arrow-up": "M12 19V5M6 11l6-6 6 6",
+  "arrow-down": "M12 5v14M6 13l6 6 6-6",
+  "arrow-left": "M19 12H5M11 6l-6 6 6 6",
+  backspace: "M9 5h11v14H9l-6-7zM12.5 9.5l5 5M17.5 9.5l-5 5",
 };
 
 const FILLED = new Set(["play", "pause", "next", "prev"]);

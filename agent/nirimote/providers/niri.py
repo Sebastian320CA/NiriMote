@@ -85,6 +85,11 @@ class NiriProvider:
     async def close_window(self, window_id: int) -> None:
         await self._action("close-window", "--id", str(int(window_id)))
 
+    async def move_window(self, window_id: int, idx: int) -> None:
+        await self._action(
+            "move-window-to-workspace", "--window-id", str(int(window_id)), "--focus", "false", str(int(idx))
+        )
+
     async def simple(self, name: str) -> bool:
         argv = SIMPLE_ACTIONS.get(name)
         if argv is None:

@@ -87,13 +87,34 @@ class DemoSystem:
 
 class DemoAudio:
     available = True
+    apps_available = True
 
     def __init__(self) -> None:
         self.out = {"volume": 0.42, "muted": False}
         self.inp = {"volume": 0.8, "muted": True}
+        self.streams = [
+            {"id": 11, "name": "Spotify", "volume": 0.8, "muted": False},
+            {"id": 12, "name": "Firefox", "volume": 0.55, "muted": False},
+            {"id": 13, "name": "Discord", "volume": 0.3, "muted": True},
+        ]
 
     async def snapshot(self) -> dict:
-        return {"available": True, "output": dict(self.out), "input": dict(self.inp)}
+        return {
+            "available": True,
+            "output": dict(self.out),
+            "input": dict(self.inp),
+            "apps": [dict(a) for a in self.streams],
+        }
+
+    async def set_app_volume(self, stream_id: int, value: float) -> None:
+        for a in self.streams:
+            if a["id"] == int(stream_id):
+                a["volume"] = round(min(max(float(value), 0), 1), 2)
+
+    async def toggle_app_mute(self, stream_id: int) -> None:
+        for a in self.streams:
+            if a["id"] == int(stream_id):
+                a["muted"] = not a["muted"]
 
     async def set_volume(self, value: float, source: bool = False) -> None:
         (self.inp if source else self.out)["volume"] = round(min(max(float(value), 0), 1), 3)
@@ -203,6 +224,11 @@ class DemoNiri:
     async def close_window(self, window_id: int) -> None:
         self.windows = [w for w in self.windows if w[0] != int(window_id)]
 
+    async def move_window(self, window_id: int, idx: int) -> None:
+        for w in self.windows:
+            if w[0] == int(window_id):
+                w[3] = int(idx)
+
     async def simple(self, name: str) -> bool:
         from .niri import SIMPLE_ACTIONS
 
@@ -234,3 +260,112 @@ class DemoClipboard:
     async def write(self, text: str) -> bool:
         self.text = text
         return True
+
+
+class DemoInput:
+    available = True
+    pointer_ok = True
+    typer = "demo"
+    last_error = ""
+
+    def __init__(self) -> None:
+        self.log: list[str] = []
+
+    def info(self) -> dict:
+        return {"available": True, "pointer": True, "typing": True}
+
+    def move(self, dx: float, dy: float) -> None:
+        self.log.append(f"move {dx:.0f},{dy:.0f}")
+
+    def scroll(self, amount: float) -> None:
+        self.log.append(f"scroll {amount:.0f}")
+
+    async def click(self, button: str = "left", count: int = 1) -> None:
+        self.log.append(f"click {button} x{count}")
+
+    async def button(self, button: str, down: bool) -> None:
+        self.log.append(f"button {button} {'down' if down else 'up'}")
+
+    async def key(self, name: str, mods: list[str]) -> bool:
+        self.log.append(f"key {'+'.join(mods + [name])}")
+        return True
+
+    async def text(self, text: str) -> bool:
+        self.log.append(f"text {text[:20]}")
+        return True
+
+
+_DEMO_NOTES = [
+    ("Discord", "Mia", "Did you see the new niri release?"),
+    ("Firefox", "Download complete", "archlinux-2026.12.01-x86_64.iso"),
+    ("Calendar", "Standup in 10 minutes", "Room 3 / video call"),
+    ("Mail", "Invoice #2041", "Your December invoice is ready."),
+]
+
+
+class DemoNotifications:
+    available = True
+
+    def __init__(self) -> None:
+        self.items: list[dict] = []
+        self.on_new = None
+        self._task = None
+        self._seq = 0
+
+    def start(self) -> None:
+        import asyncio
+
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+
+    async def _loop(self) -> None:
+        import asyncio
+
+        await asyncio.sleep(6)
+        i = 0
+        while True:
+            app, summary, body = _DEMO_NOTES[i % len(_DEMO_NOTES)]
+            i += 1
+            self._seq += 1
+            item = {"id": self._seq, "app": app, "summary": summary, "body": body, "ts": time.time()}
+            self.items.insert(0, item)
+            del self.items[20:]
+            if self.on_new:
+                await self.on_new(item)
+            await asyncio.sleep(25)
+
+    def snapshot(self) -> dict:
+        return {"available": True, "items": list(self.items)}
+
+    def clear(self) -> None:
+        self.items.clear()
+
+    async def dismiss_on_desktop(self) -> None:
+        return None
+
+
+class DemoScreen:
+    available = True
+    mime = "image/svg+xml"
+
+    async def capture(self) -> bytes:
+        t = int(time.time()) % 60
+        return (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">'
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1f3b"/>'
+            '<stop offset="1" stop-color="#0b3b4a"/></linearGradient></defs>'
+            '<rect width="640" height="360" fill="url(#g)"/>'
+            '<rect x="24" y="24" width="270" height="312" rx="10" fill="#10131f" stroke="#7c5cff" stroke-width="2"/>'
+            '<rect x="310" y="24" width="306" height="148" rx="10" fill="#10131f" stroke="#2c3350"/>'
+            '<rect x="310" y="188" width="306" height="148" rx="10" fill="#10131f" stroke="#2c3350"/>'
+            '<g fill="#8ea0ff" font-family="monospace" font-size="12">'
+            '<text x="40" y="52">$ nvim README.md</text><text x="40" y="74" fill="#22d3ee"># NiriMote</text>'
+            '<text x="40" y="96">Your niri desktop, in your pocket.</text></g>'
+            '<text x="326" y="52" fill="#7f8aa8" font-family="monospace" font-size="12">btop</text>'
+            f'<rect x="326" y="64" width="{40 + t * 4}" height="10" rx="5" fill="#22d3ee"/>'
+            '<text x="326" y="216" fill="#7f8aa8" font-family="monospace" font-size="12">simulated demo screen</text>'
+            "</svg>"
+        ).encode()

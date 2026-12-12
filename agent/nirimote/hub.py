@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from collections import deque
 from typing import Any, Awaitable, Callable
@@ -16,10 +17,16 @@ from .providers.extras import (
     ClipboardProvider,
     PowerProvider,
     ShortcutProvider,
+    open_link,
 )
+from .providers.input import InputProvider
 from .providers.media import MediaProvider
 from .providers.niri import NiriProvider
-from .providers.system import SystemProvider
+from .providers.notifications import NotificationProvider
+from .providers.screen import ScreenProvider
+from .providers.system import SystemProvider, end_process
+
+audit = logging.getLogger("nirimote.audit")
 
 HISTORY_LENGTH = 90
 PROVIDER_TIMEOUT = 2.5
@@ -60,6 +67,9 @@ class Hub:
             self.niri = demo.DemoNiri()
             self.brightness = demo.DemoBrightness()
             self.clipboard = demo.DemoClipboard()
+            self.input = demo.DemoInput()
+            self.notes = demo.DemoNotifications()
+            self.screen = demo.DemoScreen()
         else:
             self.system = SystemProvider()
             self.audio = AudioProvider()
@@ -67,6 +77,11 @@ class Hub:
             self.niri = NiriProvider()
             self.brightness = BrightnessProvider()
             self.clipboard = ClipboardProvider()
+            self.input = InputProvider()
+            self.notes = NotificationProvider()
+            self.screen = ScreenProvider()
+        self.tls = False
+        self.notes.on_new = self._on_note
         self.shortcuts = ShortcutProvider(config)
         self.power = PowerProvider(config)
 
@@ -76,7 +91,37 @@ class Hub:
         self._wake = asyncio.Event()
         self._task: asyncio.Task | None = None
 
+        # Action name -> permission it requires (see config "permissions").
+        self._needs: dict[str, str] = {
+            "input.move": "input", "input.scroll": "input", "input.click": "input", "input.button": "input",
+            "input.key": "input", "input.text": "input",
+            "clipboard.read": "clipboard_read", "clipboard.write": "clipboard_write",
+            "notify.clear": "notifications", "process.end": "kill_process", "link.open": "open_links",
+            "shortcut.save": "edit_shortcuts", "shortcut.delete": "edit_shortcuts",
+        }
+        # High-rate actions that must not trigger a full state refresh.
+        self._quiet = {"input.move", "input.scroll", "input.click", "input.button", "input.key", "input.text"}
+        # Actions worth recording in the audit log.
+        self._audited = {
+            "shortcut.run", "power.run", "process.end", "link.open", "shortcut.save", "shortcut.delete",
+            "niri.close_window", "clipboard.write", "clipboard.read",
+        }
+
         self._actions: dict[str, Callable[[dict], Awaitable[dict | None]]] = {
+            "input.move": self._a_move,
+            "input.scroll": self._a_wheel,
+            "input.click": self._a_click,
+            "input.button": self._a_button,
+            "input.key": self._a_key,
+            "input.text": self._a_text,
+            "notify.clear": self._a_notify_clear,
+            "audio.app_volume": self._a_app_volume,
+            "audio.app_mute": self._a_app_mute,
+            "process.end": self._a_end_process,
+            "niri.move_window": self._a_move_window,
+            "link.open": self._a_link,
+            "shortcut.save": self._a_shortcut_save,
+            "shortcut.delete": self._a_shortcut_delete,
             "audio.volume": self._a_volume,
             "audio.mute": self._a_mute,
             "media.command": self._a_media,
@@ -96,8 +141,15 @@ class Hub:
 
     def start(self) -> None:
         self._task = asyncio.create_task(self._loop(), name="nirimote-hub")
+        if self.config.allowed("notifications"):
+            self.notes.start()
+
+    async def _on_note(self, item: dict) -> None:
+        if self.config.allowed("notifications"):
+            await self.broadcast({"t": "notify", "item": item})
 
     async def stop(self) -> None:
+        await self.notes.stop()
         if self._task:
             self._task.cancel()
             try:
@@ -113,9 +165,14 @@ class Hub:
             "version": __version__,
             "demo": self.demo,
             "host": getattr(self.system, "hostname", ""),
+            "tls": self.tls,
+            "permissions": dict(self.config.get("permissions", {})),
+            "input": self.input.info(),
             "shortcuts": self.shortcuts.listing(),
             "power": self.power.info(),
             "clipboard": bool(self.clipboard.available),
+            "screen": bool(self.screen.available) and self.config.allowed("screen_preview"),
+            "upload": self.config.allowed("upload"),
             "history": list(self.history),
         }
 
@@ -141,6 +198,7 @@ class Hub:
             "media": media,
             "niri": niri,
             "brightness": brightness,
+            "notifications": self.notes.snapshot() if self.config.allowed("notifications") else {"available": False},
         }
         if "cpu" in system:
             self.history.append(
@@ -184,15 +242,25 @@ class Hub:
 
     # -- actions ----------------------------------------------------------
 
-    async def dispatch(self, name: str, args: dict | None) -> dict:
+    async def dispatch(self, name: str, args: dict | None, device: str = "?") -> dict:
         handler = self._actions.get(name)
         if handler is None:
             return {"ok": False, "error": "unknown action"}
+        needed = self._needs.get(name)
+        if needed and not self.config.allowed(needed):
+            audit.warning("blocked %s from %s: permission '%s' is off", name, device, needed)
+            return {"ok": False, "error": f"'{needed}' is disabled on this PC"}
         try:
             result = await handler(args or {})
         except ActionError as exc:
             return {"ok": False, "error": str(exc)}
-        self.refresh_soon()
+        except Exception:  # noqa: BLE001 - a failing action must never drop the connection
+            logging.getLogger("nirimote").exception("action %s failed", name)
+            return {"ok": False, "error": "internal error"}
+        if name in self._audited:
+            audit.info("%s by %s", name, device)
+        if name not in self._quiet:
+            self.refresh_soon()
         return {"ok": True, **(result or {})}
 
     async def _a_volume(self, a: dict) -> None:
@@ -247,3 +315,85 @@ class Hub:
             raise ActionError("'text' must be a string")
         if not await self.clipboard.write(text):
             raise ActionError("clipboard unavailable")
+
+    # -- input ------------------------------------------------------------
+
+    async def _a_move(self, a: dict) -> None:
+        self.input.move(_num(a, "dx", -400, 400), _num(a, "dy", -400, 400))
+
+    async def _a_wheel(self, a: dict) -> None:
+        self.input.scroll(_num(a, "amount", -20, 20))
+
+    async def _a_click(self, a: dict) -> None:
+        button = str(a.get("button", "left"))
+        if button not in ("left", "right", "middle"):
+            raise ActionError("invalid button")
+        await self.input.click(button, int(_num(a, "count", 1, 3)) if "count" in a else 1)
+
+    async def _a_button(self, a: dict) -> None:
+        button = str(a.get("button", "left"))
+        if button not in ("left", "right", "middle"):
+            raise ActionError("invalid button")
+        await self.input.button(button, bool(a.get("down")))
+
+    async def _a_key(self, a: dict) -> None:
+        mods = a.get("mods") or []
+        if not isinstance(mods, list) or len(mods) > 4:
+            raise ActionError("invalid modifiers")
+        if not await self.input.key(str(a.get("name", "")), [str(m) for m in mods]):
+            raise ActionError("key not available (is ydotool installed?)")
+
+    async def _a_text(self, a: dict) -> None:
+        text = a.get("text")
+        if not isinstance(text, str) or not text:
+            raise ActionError("'text' must be a non-empty string")
+        if not await self.input.text(text):
+            raise ActionError("typing not available (install wtype or ydotool)")
+
+    # -- other new actions ------------------------------------------------
+
+    async def _a_notify_clear(self, a: dict) -> None:
+        self.notes.clear()
+        if a.get("desktop"):
+            await self.notes.dismiss_on_desktop()
+
+    async def _a_app_volume(self, a: dict) -> None:
+        await self.audio.set_app_volume(_int(a, "id"), _num(a, "value", 0.0, 1.0))
+
+    async def _a_app_mute(self, a: dict) -> None:
+        await self.audio.toggle_app_mute(_int(a, "id"))
+
+    async def _a_end_process(self, a: dict) -> None:
+        if self.demo:
+            return
+        error = end_process(_int(a, "pid"))
+        if error:
+            raise ActionError(error)
+
+    async def _a_move_window(self, a: dict) -> None:
+        await self.niri.move_window(_int(a, "id"), _int(a, "idx"))
+
+    async def _a_link(self, a: dict) -> None:
+        url = a.get("url")
+        if not isinstance(url, str):
+            raise ActionError("'url' must be a string")
+        if self.demo:
+            if not url.startswith(("http://", "https://")):
+                raise ActionError("only http and https links are allowed")
+            return
+        error = await open_link(url)
+        if error:
+            raise ActionError(error)
+
+    async def _a_shortcut_save(self, a: dict) -> None:
+        error = self.shortcuts.save(
+            str(a.get("id", "")), str(a.get("label", "")), str(a.get("icon", "bolt")), str(a.get("command", ""))
+        )
+        if error:
+            raise ActionError(error)
+        await self.broadcast({"t": "shortcuts", "shortcuts": self.shortcuts.listing()})
+
+    async def _a_shortcut_delete(self, a: dict) -> None:
+        if not self.shortcuts.delete(str(a.get("id", ""))):
+            raise ActionError("unknown shortcut")
+        await self.broadcast({"t": "shortcuts", "shortcuts": self.shortcuts.listing()})
