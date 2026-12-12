@@ -1,0 +1,2 @@
+// Add to ~/.config/niri/config.kdl if you do not use the systemd unit.
+spawn-at-startup "nirimote" "serve"
