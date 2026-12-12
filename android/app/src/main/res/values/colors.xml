@@ -1,0 +1,9 @@
+<resources>
+    <color name="bg">#FF07080F</color>
+    <color name="bg_card">#FF14172B</color>
+    <color name="text">#FFEEF0FF</color>
+    <color name="muted">#99EEF0FF</color>
+    <color name="accent1">#FF7C5CFF</color>
+    <color name="accent2">#FF22D3EE</color>
+    <color name="icon_bg">#FF0B0D1A</color>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The agent speaks plain HTTP on your local network (a home PC has no public
+  certificate). Cleartext is allowed because LAN addresses change per network;
+  the app only ever loads the single PC address you chose, and every request is
+  authenticated with a pairing token.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

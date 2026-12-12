@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07080f">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+<title>NiriMote</title>
+</head>
+<body class="boot">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gradCpu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    <linearGradient id="gradRam" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5fa2"/><stop offset="1" stop-color="#ffb86b"/></linearGradient>
+    <linearGradient id="gradGpu" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    <linearGradient id="gradDisk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbbf24"/><stop offset="1" stop-color="#fb7185"/></linearGradient>
+  </defs>
+</svg>
+
+<div id="bg" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i></div>
+
+<!-- Splash -->
+<div id="splash" aria-hidden="true">
+  <svg viewBox="0 0 96 96" class="logo">
+    <rect class="l-phone" x="26" y="8" width="44" height="80" rx="11"/>
+    <path class="l-col l-c1" d="M38 26v44"/>
+    <path class="l-col l-c2" d="M48 20v56"/>
+    <path class="l-col l-c3" d="M58 32v32"/>
+  </svg>
+  <p class="splash-name">Niri<b>Mote</b></p>
+</div>
+
+<div id="app" hidden>
+  <div id="demo-badge" hidden>Demo data (simulated)</div>
+
+  <main id="pages">
+
+    <!-- HOME -->
+    <section class="page" data-page="home">
+      <header class="hero">
+        <div class="hero-main">
+          <p class="greet" id="greet">Hello</p>
+          <h1 class="clock"><span id="clock">--:--</span><small id="seconds">--</small></h1>
+          <p class="date" id="date"></p>
+        </div>
+        <div class="hero-side">
+          <span class="pill" id="conn" data-state="connecting"><i></i><b>Connecting</b></span>
+          <span class="hostname" id="hostname"></span>
+        </div>
+      </header>
+
+      <div class="rings">
+        <article class="card ring" data-ring="cpu" style="--i:1">
+          <div class="dial"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" stroke="url(#gradCpu)"/></svg><div class="ring-val"><b>0</b><small>%</small></div></div>
+          <span class="ring-label">CPU</span><span class="ring-sub" data-sub>--</span>
+        </article>
+        <article class="card ring" data-ring="mem" style="--i:2">
+          <div class="dial"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" stroke="url(#gradRam)"/></svg><div class="ring-val"><b>0</b><small>%</small></div></div>
+          <span class="ring-label">Memory</span><span class="ring-sub" data-sub>--</span>
+        </article>
+        <article class="card ring" data-ring="gpu" style="--i:3">
+          <div class="dial"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/><circle class="arc" cx="60" cy="60" r="52" stroke="url(#gradGpu)"/></svg><div class="ring-val"><b>0</b><small>%</small></div></div>
+          <span class="ring-label">GPU</span><span class="ring-sub" data-sub>--</span>
+        </article>
+      </div>
+
+      <article class="card media" id="media" style="--i:4">
+        <div class="media-bg" id="mediaBg"></div>
+        <div class="media-art" id="mediaArt"><span id="mediaInitial">♪</span></div>
+        <div class="media-body">
+          <div class="media-meta">
+            <div class="eq" id="eq"><i></i><i></i><i></i><i></i></div>
+            <p class="media-title" id="mediaTitle">Nothing playing</p>
+            <p class="media-artist" id="mediaArtist">Start a player on your PC</p>
+          </div>
+          <div class="media-progress">
+            <span id="mediaPos">0:00</span>
+            <input type="range" id="mediaSeek" min="0" max="1000" value="0" aria-label="Seek">
+            <span id="mediaLen">0:00</span>
+          </div>
+          <div class="media-controls">
+            <button class="icon-btn" data-media="previous" aria-label="Previous" data-ripple data-icon="prev"></button>
+            <button class="icon-btn big" id="mediaPlay" data-media="play_pause" aria-label="Play or pause" data-ripple data-icon="play"></button>
+            <button class="icon-btn" data-media="next" aria-label="Next" data-ripple data-icon="next"></button>
+          </div>
+        </div>
+      </article>
+
+      <article class="card volume-quick" style="--i:5" id="homeVolume">
+        <button class="icon-btn" data-mute="out" aria-label="Mute" data-ripple data-icon="volume"></button>
+        <input type="range" min="0" max="100" value="0" data-volume="out" aria-label="Volume">
+        <b class="vol-num">0</b>
+      </article>
+
+      <article class="card net-mini" style="--i:6">
+        <div class="card-head"><span class="chip" data-icon="wifi"></span><h3>Network</h3>
+          <div class="net-nums"><span class="down">▼ <b id="homeDown">0 B/s</b></span><span class="up">▲ <b id="homeUp">0 B/s</b></span></div></div>
+        <canvas id="homeNet" class="chart short"></canvas>
+      </article>
+    </section>
+
+    <!-- SYSTEM -->
+    <section class="page" data-page="system">
+      <h2 class="page-title">System <small id="sysOs"></small></h2>
+
+      <article class="card" style="--i:1">
+        <div class="card-head"><span class="chip" data-icon="cpu"></span><h3>CPU</h3>
+          <div class="head-nums"><b id="sysCpu">0%</b><small id="sysTemp"></small></div></div>
+        <canvas id="chartCpu" class="chart"></canvas>
+        <p class="muted small" id="sysCpuModel"></p>
+        <div class="cores" id="cores"></div>
+      </article>
+
+      <article class="card" style="--i:2">
+        <div class="card-head"><span class="chip pink" data-icon="memory"></span><h3>Memory</h3>
+          <div class="head-nums"><b id="sysMem">0%</b><small id="sysMemDetail"></small></div></div>
+        <canvas id="chartMem" class="chart short"></canvas>
+      </article>
+
+      <article class="card" style="--i:3">
+        <div class="card-head"><span class="chip cyan" data-icon="wifi"></span><h3>Network</h3>
+          <div class="net-nums"><span class="down">▼ <b id="sysDown">0 B/s</b></span><span class="up">▲ <b id="sysUp">0 B/s</b></span></div></div>
+        <canvas id="chartNet" class="chart"></canvas>
+      </article>
+
+      <article class="card" style="--i:4" id="gpuCard" hidden>
+        <div class="card-head"><span class="chip green" data-icon="gpu"></span><h3 id="gpuName">GPU</h3>
+          <div class="head-nums"><b id="gpuLoad">0%</b><small id="gpuTemp"></small></div></div>
+        <div class="bar"><i id="gpuBar"></i></div>
+        <p class="muted small" id="gpuMem"></p>
+      </article>
+
+      <article class="card" style="--i:5">
+        <div class="card-head"><span class="chip amber" data-icon="disk"></span><h3>Storage</h3></div>
+        <div id="disks" class="disks"></div>
+      </article>
+
+      <article class="card" style="--i:6">
+        <div class="card-head"><span class="chip" data-icon="list"></span><h3>Top processes</h3></div>
+        <ul class="procs" id="procs"></ul>
+        <p class="muted small host-line" id="hostLine"></p>
+      </article>
+    </section>
+
+    <!-- WINDOWS -->
+    <section class="page" data-page="windows">
+      <h2 class="page-title">Windows <small>niri</small></h2>
+      <div class="empty" id="niriEmpty" hidden>
+        <div class="empty-art" data-icon="windows"></div>
+        <h3>niri is not reachable</h3>
+        <p>Run the agent inside your niri session so it can see <code>NIRI_SOCKET</code>.</p>
+      </div>
+      <div id="niriWrap">
+        <div class="ws-strip" id="wsStrip"></div>
+        <div class="quick-actions" id="niriActions"></div>
+        <div id="winList" class="win-list"></div>
+      </div>
+    </section>
+
+    <!-- CONTROL -->
+    <section class="page" data-page="control">
+      <h2 class="page-title">Control</h2>
+
+      <article class="card" style="--i:1">
+        <div class="card-head"><span class="chip" data-icon="volume"></span><h3>Sound</h3></div>
+        <div class="slider-row">
+          <button class="icon-btn" data-mute="out" aria-label="Mute output" data-ripple data-icon="volume"></button>
+          <input type="range" min="0" max="100" value="0" data-volume="out" aria-label="Output volume">
+          <b class="vol-num">0</b>
+        </div>
+        <div class="slider-row" id="micRow">
+          <button class="icon-btn" data-mute="in" aria-label="Mute microphone" data-ripple data-icon="mic"></button>
+          <input type="range" min="0" max="100" value="0" data-volume="in" aria-label="Microphone volume">
+          <b class="vol-num">0</b>
+        </div>
+      </article>
+
+      <article class="card" style="--i:2" id="brightCard" hidden>
+        <div class="card-head"><span class="chip amber" data-icon="sun"></span><h3>Brightness</h3></div>
+        <div class="slider-row">
+          <span class="slider-icon" data-icon="sun"></span>
+          <input type="range" min="1" max="100" value="50" id="brightness" aria-label="Brightness">
+          <b class="vol-num" id="brightNum">50</b>
+        </div>
+      </article>
+
+      <article class="card" style="--i:3">
+        <div class="card-head"><span class="chip pink" data-icon="bolt"></span><h3>Shortcuts</h3></div>
+        <div class="tiles" id="shortcuts"></div>
+        <p class="muted small" id="shortcutsHint">Edit shortcuts in <code>~/.config/nirimote/config.json</code></p>
+      </article>
+
+      <article class="card" style="--i:4" id="clipCard">
+        <div class="card-head"><span class="chip cyan" data-icon="clipboard"></span><h3>Clipboard</h3></div>
+        <textarea id="clipText" rows="3" placeholder="Type text to send to your PC clipboard" spellcheck="false"></textarea>
+        <div class="row-btns">
+          <button class="btn primary" id="clipSend" data-ripple><span data-icon="send"></span>Send to PC</button>
+          <button class="btn" id="clipGet" data-ripple><span data-icon="copy"></span>Get from PC</button>
+        </div>
+      </article>
+
+      <article class="card" style="--i:5" id="powerCard">
+        <div class="card-head"><span class="chip red" data-icon="power"></span><h3>Power</h3></div>
+        <div class="tiles power" id="powerTiles"></div>
+        <p class="muted small">Hold a button to confirm.</p>
+      </article>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="page" data-page="settings">
+      <h2 class="page-title">Settings</h2>
+
+      <article class="card" style="--i:1">
+        <div class="card-head"><span class="chip" data-icon="palette"></span><h3>Accent</h3></div>
+        <div class="swatches" id="swatches"></div>
+      </article>
+
+      <article class="card" style="--i:2">
+        <div class="card-head"><span class="chip green" data-icon="bolt"></span><h3>Performance</h3></div>
+        <div class="seg" id="perfSeg" role="group" aria-label="Performance mode">
+          <button data-perf="auto" data-ripple>Auto</button>
+          <button data-perf="full" data-ripple>Full</button>
+          <button data-perf="lite" data-ripple>Lite</button>
+        </div>
+        <p class="muted small" id="perfHint">Lite turns off blur and slows animations to save battery.</p>
+        <label class="switch-row"><span>Keep screen on</span><input type="checkbox" id="wakeLock"><i class="switch"></i></label>
+      </article>
+
+      <article class="card" style="--i:3">
+        <div class="card-head"><span class="chip amber" data-icon="phone"></span><h3>Paired devices</h3></div>
+        <ul class="devices" id="devices"></ul>
+      </article>
+
+      <article class="card" style="--i:4">
+        <div class="card-head"><span class="chip" data-icon="info"></span><h3>About</h3></div>
+        <p class="muted small" id="aboutText">NiriMote</p>
+        <div class="row-btns">
+          <button class="btn" id="btnChangePc" data-ripple hidden>Change PC</button>
+          <button class="btn danger" id="btnForget" data-ripple>Forget this device</button>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <nav id="tabs" aria-label="Pages">
+    <i class="tab-ind" id="tabInd"></i>
+    <button data-tab="home" class="on" aria-label="Home" data-ripple><span data-icon="home"></span><em>Home</em></button>
+    <button data-tab="system" aria-label="System" data-ripple><span data-icon="activity"></span><em>System</em></button>
+    <button data-tab="windows" aria-label="Windows" data-ripple><span data-icon="windows"></span><em>Windows</em></button>
+    <button data-tab="control" aria-label="Control" data-ripple><span data-icon="sliders"></span><em>Control</em></button>
+    <button data-tab="settings" aria-label="Settings" data-ripple><span data-icon="settings"></span><em>Settings</em></button>
+  </nav>
+</div>
+
+<!-- Pairing -->
+<div id="pair" class="overlay" hidden>
+  <div class="pair-card">
+    <svg viewBox="0 0 96 96" class="logo small"><rect class="l-phone" x="26" y="8" width="44" height="80" rx="11"/><path class="l-col l-c1" d="M38 26v44"/><path class="l-col l-c2" d="M48 20v56"/><path class="l-col l-c3" d="M58 32v32"/></svg>
+    <h2>Pair with your PC</h2>
+    <p class="muted">Run <code>nirimote code</code> on your PC and enter the 6-digit code.</p>
+    <div class="code-boxes" id="codeBoxes">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 2">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 3">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 4">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 5">
+      <input inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label="Digit 6">
+    </div>
+    <p class="pair-error" id="pairError" role="alert"></p>
+    <button class="btn primary wide" id="pairBtn" data-ripple>Pair</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
